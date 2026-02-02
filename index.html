@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>env-scout — .env sanity checker (client-side)</title>
+  <meta name="description" content="Paste a .env and get a safer .env.example + secret warnings. Runs entirely in your browser." />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #111a33;
+      --text: #e8eefc;
+      --muted: #a9b6da;
+      --border: rgba(255,255,255,0.10);
+      --good: #3ddc97;
+      --warn: #ffcc66;
+      --bad: #ff6b6b;
+      --link: #8ab4ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1000px 500px at 20% 0%, rgba(138,180,255,0.15), transparent 60%),
+                  radial-gradient(900px 600px at 90% 20%, rgba(61,220,151,0.10), transparent 60%),
+                  var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+    header {
+      padding: 28px 18px 10px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    h1 { margin: 0; font-size: 22px; letter-spacing: 0.2px; }
+    .sub { color: var(--muted); margin-top: 6px; font-size: 14px; }
+    .sub a { color: var(--link); text-decoration: none; }
+    .sub a:hover { text-decoration: underline; }
+
+    main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 12px 18px 34px;
+    }
+
+    .grid {
+      display: grid;
+      gap: 14px;
+      grid-template-columns: 1fr;
+    }
+
+    @media (min-width: 960px) {
+      .grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      backdrop-filter: blur(8px);
+    }
+
+    .card h2 {
+      font-size: 14px;
+      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      margin: 0 0 10px;
+      text-transform: uppercase;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 380px;
+      resize: vertical;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(0,0,0,0.35);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 12.5px;
+      line-height: 1.35;
+      outline: none;
+    }
+    textarea:focus {
+      border-color: rgba(138,180,255,0.45);
+      box-shadow: 0 0 0 4px rgba(138,180,255,0.12);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin: 10px 0 0;
+    }
+
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    button:hover { background: rgba(255,255,255,0.10); }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: rgba(138,180,255,0.18);
+      border-color: rgba(138,180,255,0.35);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.04);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .counts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .k { color: var(--text); font-weight: 700; }
+
+    .list {
+      margin-top: 10px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .issue {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      background: rgba(0,0,0,0.25);
+    }
+    .issue .title {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .issue .title strong { font-size: 13px; }
+    .sev {
+      font-size: 11px;
+      border-radius: 999px;
+      padding: 3px 8px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .sev.bad { color: var(--bad); border-color: rgba(255,107,107,0.45); background: rgba(255,107,107,0.10); }
+    .sev.warn { color: var(--warn); border-color: rgba(255,204,102,0.45); background: rgba(255,204,102,0.10); }
+    .sev.good { color: var(--good); border-color: rgba(61,220,151,0.45); background: rgba(61,220,151,0.10); }
+    .issue p { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
+
+    footer {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 18px 26px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    code.inline {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      background: rgba(0,0,0,0.35);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 8px;
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>env-scout</h1>
+    <div class="sub">
+      Paste a <code class="inline">.env</code> → get a safer <code class="inline">.env.example</code> + secret warnings. Runs entirely in your browser.
+      <span style="opacity:.6">·</span>
+      <a href="https://github.com" target="_blank" rel="noreferrer">GitHub</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="grid">
+      <section class="card">
+        <h2>Input (.env)</h2>
+        <textarea id="input" spellcheck="false" placeholder="# Paste your .env here
+# Example:
+# DATABASE_URL=postgres://...
+# OPENAI_API_KEY=sk-...
+"></textarea>
+        <div class="toolbar">
+          <div class="btns">
+            <button class="primary" id="analyze">Analyze</button>
+            <button id="loadSample">Load sample</button>
+            <button id="clear">Clear</button>
+          </div>
+          <div class="counts" id="counts"></div>
+        </div>
+        <div class="list" id="issues"></div>
+      </section>
+
+      <section class="card">
+        <h2>Output</h2>
+        <div style="display:grid; gap:14px;">
+          <div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px;">
+              <div style="color:var(--muted); font-size:12px;">Generated <code class="inline">.env.example</code></div>
+              <div class="btns">
+                <button id="copyExample">Copy</button>
+                <button id="downloadExample">Download</button>
+              </div>
+            </div>
+            <textarea id="example" spellcheck="false" readonly placeholder="Run Analyze to generate .env.example"></textarea>
+          </div>
+
+          <div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px;">
+              <div style="color:var(--muted); font-size:12px;">Suggested <code class="inline">.gitignore</code> additions</div>
+              <div class="btns">
+                <button id="copyGitignore">Copy</button>
+              </div>
+            </div>
+            <textarea id="gitignore" spellcheck="false" readonly></textarea>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    Tips: This tool does not upload your secrets anywhere, but always double-check before committing. If you’re unsure, assume it’s sensitive.
+  </footer>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  const sample = `# Example .env (intentionally messy)
+NODE_ENV=development
+PORT=3000
+DATABASE_URL=postgres://user:pass@localhost:5432/app
+JWT_SECRET=supersecret
+OPENAI_API_KEY=sk-THIS-LOOKS-LIKE-A-SECRET
+SENTRY_DSN=https://abc123@o0.ingest.sentry.io/0
+PUBLIC_BASE_URL=http://localhost:3000
+# multiline-ish values are not supported here; keep it simple
+`;
+
+  const SUSPICIOUS_KEY_RE = /(SECRET|TOKEN|KEY|PASSWORD|PASS|PRIVATE|DSN|BEARER|CREDENTIAL|API)/i;
+
+  function parseEnv(text) {
+    const lines = text.replace(/\r\n/g, '\n').split('\n');
+    const entries = [];
+    for (let i = 0; i < lines.length; i++) {
+      const raw = lines[i];
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+
+      // allow `export KEY=...`
+      const cleaned = line.startsWith('export ') ? line.slice(7).trim() : line;
+      const eq = cleaned.indexOf('=');
+      if (eq <= 0) {
+        entries.push({ type: 'invalid', lineNo: i + 1, raw });
+        continue;
+      }
+      const key = cleaned.slice(0, eq).trim();
+      const value = cleaned.slice(eq + 1).trim();
+      entries.push({ type: 'kv', lineNo: i + 1, key, value, raw });
+    }
+    return entries;
+  }
+
+  function looksSecret(value) {
+    const v = value.trim();
+    if (!v) return false;
+    if (v === '""' || v === "''") return false;
+
+    // obvious patterns
+    if (/^sk-[A-Za-z0-9]{10,}/.test(v)) return true;
+    if (/^ghp_[A-Za-z0-9]{20,}/.test(v)) return true;
+    if (/^xox[baprs]-/.test(v)) return true;
+
+    // entropy-ish heuristic: long and not url-ish
+    const unquoted = v.replace(/^['"]|['"]$/g, '');
+    if (unquoted.length >= 24 && !/^https?:\/\//i.test(unquoted)) return true;
+
+    // url with embedded creds
+    if (/^[a-z]+:\/\/[^\s]+:[^\s]+@/i.test(unquoted)) return true;
+
+    return false;
+  }
+
+  function sanitizeValue(key, value) {
+    // Keep non-sensitive values, redact likely sensitive
+    const k = key || '';
+    if (SUSPICIOUS_KEY_RE.test(k) || looksSecret(value)) {
+      return '""';
+    }
+
+    // If it looks like a local dev URL, keep it
+    if (/^https?:\/\//i.test(value) || /^postgres(ql)?:\/\//i.test(value) || /^mysql:\/\//i.test(value)) {
+      // keep but strip credentials if present
+      return value.replace(/:\/\/([^\s:@\/]+):([^\s@\/]+)@/g, '://<user>:<pass>@');
+    }
+
+    // keep plain scalar
+    return value;
+  }
+
+  function buildExample(entries) {
+    const kvs = entries.filter(e => e.type === 'kv');
+    // De-dupe keys while keeping first occurrence
+    const seen = new Set();
+    const out = [];
+    for (const e of kvs) {
+      if (!e.key || seen.has(e.key)) continue;
+      seen.add(e.key);
+      const safe = sanitizeValue(e.key, e.value);
+      out.push(`${e.key}=${safe}`);
+    }
+    return out.join('\n') + (out.length ? '\n' : '');
+  }
+
+  function buildGitignore(entries) {
+    const base = [
+      '# env-scout suggestions',
+      '.env',
+      '.env.*',
+      '!.env.example',
+      '# common build artifacts',
+      'node_modules/',
+      '.nuxt/',
+      '.output/',
+      'dist/',
+      ''
+    ];
+
+    // If we see .pem-like keys, suggest ignoring them
+    const rawText = entries.map(e => e.raw || '').join('\n');
+    if (/BEGIN (RSA|EC|OPENSSH|PRIVATE) KEY/.test(rawText)) {
+      base.push('# private keys');
+      base.push('*.pem');
+      base.push('*.key');
+      base.push('');
+    }
+
+    return base.join('\n');
+  }
+
+  function analyze(text) {
+    const parsed = parseEnv(text);
+    const issues = [];
+
+    const invalid = parsed.filter(e => e.type === 'invalid');
+    for (const e of invalid) {
+      issues.push({
+        severity: 'warn',
+        title: `Line ${e.lineNo}: doesn\'t look like KEY=VALUE`,
+        detail: `Raw: ${e.raw}`
+      });
+    }
+
+    const kvs = parsed.filter(e => e.type === 'kv');
+    const keyToLines = new Map();
+    for (const e of kvs) {
+      if (!keyToLines.has(e.key)) keyToLines.set(e.key, []);
+      keyToLines.get(e.key).push(e.lineNo);
+
+      if (SUSPICIOUS_KEY_RE.test(e.key) && !e.value) {
+        issues.push({
+          severity: 'warn',
+          title: `Line ${e.lineNo}: ${e.key} is empty`,
+          detail: 'If this is required, the app will likely fail in production.'
+        });
+      }
+
+      if (SUSPICIOUS_KEY_RE.test(e.key) || looksSecret(e.value)) {
+        if (e.value && e.value !== '""' && e.value !== "''") {
+          issues.push({
+            severity: 'bad',
+            title: `Line ${e.lineNo}: possible secret (${e.key})`,
+            detail: 'Avoid committing real secrets. Use a secret manager, CI secrets, or local-only .env.'
+          });
+        }
+      }
+
+      // common footguns
+      if (e.key === 'NODE_ENV' && !['development','production','test'].includes(e.value.replace(/^['"]|['"]$/g,''))) {
+        issues.push({
+          severity: 'warn',
+          title: `Line ${e.lineNo}: NODE_ENV looks unusual`,
+          detail: 'Common values: development | production | test.'
+        });
+      }
+      if (e.key.startsWith('PUBLIC_') && (SUSPICIOUS_KEY_RE.test(e.key) || looksSecret(e.value))) {
+        issues.push({
+          severity: 'bad',
+          title: `Line ${e.lineNo}: PUBLIC_ variable looks sensitive (${e.key})`,
+          detail: 'PUBLIC_ values are usually exposed to the client in many frameworks.'
+        });
+      }
+    }
+
+    for (const [k, lines] of keyToLines.entries()) {
+      if (lines.length > 1) {
+        issues.push({
+          severity: 'warn',
+          title: `Duplicate key: ${k}`,
+          detail: `Defined on lines: ${lines.join(', ')}. Most loaders use the last value; this can confuse deployments.`
+        });
+      }
+    }
+
+    // score summary
+    const bad = issues.filter(i => i.severity === 'bad').length;
+    const warn = issues.filter(i => i.severity === 'warn').length;
+    const good = Math.max(0, 3 - (bad + warn));
+
+    return {
+      parsed,
+      issues,
+      summary: { bad, warn, good, keys: kvs.length }
+    };
+  }
+
+  function renderCounts(summary) {
+    $('counts').innerHTML = '';
+    const pill = (label, value, cls) => {
+      const el = document.createElement('div');
+      el.className = 'pill';
+      el.innerHTML = `<span class="sev ${cls}">${label}</span> <span class="k">${value}</span>`;
+      return el;
+    };
+
+    $('counts').appendChild(pill('KEYS', summary.keys, 'good'));
+    $('counts').appendChild(pill('WARN', summary.warn, summary.warn ? 'warn' : 'good'));
+    $('counts').appendChild(pill('RISK', summary.bad, summary.bad ? 'bad' : 'good'));
+  }
+
+  function renderIssues(issues) {
+    const root = $('issues');
+    root.innerHTML = '';
+    if (!issues.length) {
+      const el = document.createElement('div');
+      el.className = 'issue';
+      el.innerHTML = `<div class="title"><strong>No issues found</strong><span class="sev good">OK</span></div>
+        <p>Still: treat secrets as secrets. Consider a vault/manager for production.</p>`;
+      root.appendChild(el);
+      return;
+    }
+
+    for (const it of issues.slice(0, 30)) {
+      const el = document.createElement('div');
+      el.className = 'issue';
+      const cls = it.severity === 'bad' ? 'bad' : (it.severity === 'warn' ? 'warn' : 'good');
+      const label = it.severity === 'bad' ? 'RISK' : (it.severity === 'warn' ? 'WARN' : 'OK');
+      el.innerHTML = `<div class="title"><strong>${escapeHtml(it.title)}</strong><span class="sev ${cls}">${label}</span></div>
+        <p>${escapeHtml(it.detail)}</p>`;
+      root.appendChild(el);
+    }
+
+    if (issues.length > 30) {
+      const el = document.createElement('div');
+      el.className = 'issue';
+      el.innerHTML = `<div class="title"><strong>More issues hidden</strong><span class="sev warn">INFO</span></div>
+        <p>Showing 30/${issues.length}. Keep the UI snappy; the rest are similar.</p>`;
+      root.appendChild(el);
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#039;');
+  }
+
+  async function copy(text) {
+    await navigator.clipboard.writeText(text);
+  }
+
+  function download(filename, text) {
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function run() {
+    const txt = $('input').value || '';
+    const out = analyze(txt);
+
+    $('example').value = buildExample(out.parsed);
+    $('gitignore').value = buildGitignore(out.parsed);
+
+    renderCounts(out.summary);
+    renderIssues(out.issues);
+  }
+
+  $('analyze').addEventListener('click', run);
+  $('loadSample').addEventListener('click', () => { $('input').value = sample; run(); });
+  $('clear').addEventListener('click', () => { $('input').value = ''; $('example').value=''; $('gitignore').value=''; $('issues').innerHTML=''; $('counts').innerHTML=''; });
+
+  $('copyExample').addEventListener('click', async () => {
+    const v = $('example').value;
+    if (!v) return;
+    await copy(v);
+  });
+  $('downloadExample').addEventListener('click', () => {
+    const v = $('example').value;
+    if (!v) return;
+    download('.env.example', v);
+  });
+  $('copyGitignore').addEventListener('click', async () => {
+    const v = $('gitignore').value;
+    if (!v) return;
+    await copy(v);
+  });
+
+  // Auto-run if user pastes immediately
+  $('input').addEventListener('input', () => {
+    // lightweight debounce
+    clearTimeout(window.__envScoutT);
+    window.__envScoutT = setTimeout(run, 250);
+  });
+</script>
+</body>
+</html>
